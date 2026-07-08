@@ -1,98 +1,259 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useState } from 'react';
+import {
+    ActivityIndicator,
+    Alert,
+    FlatList,
+    RefreshControl,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import api from '../../api/axiosConfig';
+import { useServerCheck } from '../../hooks/use-server-check';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+type User = {
+    id: number;
+    name: string;
+    email: string;
+};
 
-export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+export default function DashboardScreen() {
+    const router = useRouter();
+    const [users, setUsers] = useState<User[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
-  );
+    const fetchUsers = async () => {
+        try {
+            const response = await api.get('/api/users');
+            if (response.data.success) {
+                setUsers(response.data.users);
+            }
+        } catch {
+            // network alert is already handled by the axios interceptor
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
+    };
+
+    // refresh the list automatically once the server comes back
+    const serverOnline = useServerCheck(fetchUsers);
+
+    // refetch every time the screen comes into focus
+    useFocusEffect(
+        useCallback(() => {
+            fetchUsers();
+        }, [])
+    );
+
+    const onRefresh = () => {
+        setRefreshing(true);
+        fetchUsers();
+    };
+
+    const handleLogout = () => {
+        Alert.alert('Log Out', 'Are you sure you want to log out?', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+                text: 'Log Out',
+                style: 'destructive',
+                onPress: () => router.replace('/login'),
+            },
+        ]);
+    };
+
+    const renderRow = ({ item }: { item: User }) => {
+        return (
+            <View style={styles.row}>
+                <Text style={[styles.cell, styles.cellId]}>{item.id}</Text>
+                <Text style={[styles.cell, styles.cellName]}>{item.name}</Text>
+                <Text style={[styles.cell, styles.cellEmail]}>{item.email}</Text>
+            </View>
+        );
+    };
+
+    return (
+        <SafeAreaView style={styles.container}>
+            {/* Header */}
+            <View style={styles.header}>
+                <View>
+                    <Text style={styles.welcome}>Welcome back ✨</Text>
+                </View>
+                <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
+                    <Text style={styles.logoutText}>Log Out</Text>
+                </TouchableOpacity>
+            </View>
+
+            {/* Total members */}
+            <View style={styles.statsRow}>
+                <View>
+                    <Text style={styles.statsLabel}>Total Registered Members</Text>
+                    <Text style={styles.statsCount}>{loading ? '...' : users.length}</Text>
+                </View>
+                <View style={[styles.liveBadge, !serverOnline && styles.offlineBadge]}>
+                    <View style={[styles.liveDot, !serverOnline && styles.offlineDot]} />
+                    <Text style={[styles.liveText, !serverOnline && styles.offlineText]}>
+                        {serverOnline ? 'LIVE' : 'OFFLINE'}
+                    </Text>
+                </View>
+            </View>
+
+            {/* Directory table */}
+            <Text style={styles.sectionTitle}>System Directory</Text>
+            <View style={styles.table}>
+                <View style={[styles.row, styles.headerRow]}>
+                    <Text style={[styles.headerCell, styles.cellId]}>ID</Text>
+                    <Text style={[styles.headerCell, styles.cellName]}>NAME</Text>
+                    <Text style={[styles.headerCell, styles.cellEmail]}>EMAIL ADDRESS</Text>
+                </View>
+                {loading ? (
+                    <ActivityIndicator style={styles.loader} color="#fff" />
+                ) : (
+                    <FlatList
+                        data={users}
+                        keyExtractor={(item) => item.id.toString()}
+                        renderItem={renderRow}
+                        refreshControl={
+                            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#fff" />
+                        }
+                        ListEmptyComponent={
+                            <Text style={styles.emptyText}>No registered users yet.</Text>
+                        }
+                    />
+                )}
+            </View>
+        </SafeAreaView>
+    );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-  },
+    container: {
+        flex: 1,
+        backgroundColor: '#0d0d1a',
+        paddingHorizontal: 16,
+    },
+    header: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginTop: 12,
+    },
+    welcome: {
+        color: '#fff',
+        fontSize: 20,
+        fontWeight: '700',
+    },
+    logoutButton: {
+        backgroundColor: '#ffe1e1',
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        borderRadius: 20,
+    },
+    logoutText: {
+        color: '#e0245e',
+        fontWeight: '600',
+        fontSize: 13,
+    },
+    statsRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginTop: 28,
+    },
+    statsLabel: {
+        color: '#9a9ab0',
+        fontSize: 13,
+    },
+    statsCount: {
+        color: '#fff',
+        fontSize: 34,
+        fontWeight: '800',
+        marginTop: 4,
+    },
+    liveBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderWidth: 1,
+        borderColor: '#2ecc71',
+        borderRadius: 16,
+        paddingHorizontal: 12,
+        paddingVertical: 5,
+    },
+    liveDot: {
+        width: 7,
+        height: 7,
+        borderRadius: 4,
+        backgroundColor: '#2ecc71',
+        marginRight: 6,
+    },
+    liveText: {
+        color: '#2ecc71',
+        fontSize: 12,
+        fontWeight: '700',
+    },
+    offlineBadge: {
+        borderColor: '#e74c3c',
+    },
+    offlineDot: {
+        backgroundColor: '#e74c3c',
+    },
+    offlineText: {
+        color: '#e74c3c',
+    },
+    sectionTitle: {
+        color: '#9a9ab0',
+        fontSize: 15,
+        fontWeight: '600',
+        marginTop: 28,
+        marginBottom: 10,
+    },
+    table: {
+        flex: 1,
+        backgroundColor: '#141426',
+        borderRadius: 12,
+        overflow: 'hidden',
+        marginBottom: 12,
+    },
+    headerRow: {
+        backgroundColor: '#f5eef0',
+    },
+    headerCell: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: '#3a3a3c',
+    },
+    row: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 12,
+        paddingHorizontal: 12,
+        borderBottomWidth: StyleSheet.hairlineWidth,
+        borderBottomColor: '#2a2a3d',
+    },
+    cell: {
+        color: '#e5e5ef',
+        fontSize: 13,
+    },
+    cellId: {
+        width: 36,
+    },
+    cellName: {
+        flex: 1,
+    },
+    cellEmail: {
+        flex: 1.6,
+        textAlign: 'right',
+    },
+    loader: {
+        marginTop: 30,
+    },
+    emptyText: {
+        color: '#9a9ab0',
+        textAlign: 'center',
+        marginTop: 30,
+    },
 });

@@ -8,6 +8,14 @@
       ]
     }
   },
+  "ts-node": {
+    "compilerOptions": {
+      "module": "commonjs",
+      "moduleResolution": "node",
+      "esModuleInterop": true,
+      "types": ["node"]
+    }
+  },
   "include": [
     "**/*.ts",
     "**/*.tsx",
